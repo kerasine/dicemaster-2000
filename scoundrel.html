@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scoundrel dungeon crawl</title>
+<meta name="claude:search" content="A playable solo dungeon-crawl card game using the Scoundrel rules by Zach Gage and Kurt Bieg. The player clears rooms of four cards, fighting monsters, equipping weapons and drinking potions with 20 health. Illustrated bone-coloured cards on a dark red table, with a classic mode, five optional character classes, undo, deal codes, a card tracker and score history. Also called a solitaire roguelike.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Grenze:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#3b0d18;--deep:#260710;--bone:#f3ead6;--ink:#2a0a12;--dim:#dcb9b4;--go:#8fe0d2;--mon:#6d2036;--wep:#34566f;--pot:#c4495c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--bone);font:17px/1.35 Grenze,Georgia,serif;overflow-x:clip;display:flex;flex-direction:column}
+button,input,select{font:600 17px/1.1 Grenze,Georgia,serif;color:inherit;min-height:44px;border-radius:8px;border:0}
+button{cursor:pointer;background:var(--deep);padding:0 14px;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+h1,h2{font-family:"Grenze Gotisch",Grenze,serif;font-weight:600;line-height:1.05;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header,main,footer{width:100%;max-width:900px;margin:0 auto;padding:0 16px}
+header{display:flex;align-items:center;gap:8px;padding-top:8px}
+h1{font-size:34px;flex:1}
+.hud{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin:6px 0 8px}
+#hp{font:700 34px/1 Grenze,serif;min-width:1.1em;text-align:right}
+.bar{height:16px;border-radius:8px;background:var(--deep);overflow:hidden}
+#fill{height:100%;background:var(--pot);border-radius:8px;transition:width .3s}
+</style>
+<header><h1>Scoundrel</h1><button id="undo">Undo</button><button id="menu">Menu</button></header>
+<style>
+main{flex:1;display:flex;flex-direction:column}
+#who{margin:0 0 4px}#who[hidden]{display:none}
+#say{margin:0 0 8px;min-height:1.35em;color:var(--dim)}
+#room{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;flex:1;max-height:520px}
+.card{background:var(--bone);color:var(--ink);border-radius:12px;display:flex;flex-direction:column;overflow:hidden;min-height:172px;box-shadow:0 5px 0 var(--deep)}
+.card.new{animation:deal .3s both}
+@keyframes deal{from{transform:translateY(-24px) rotate(-3deg);opacity:0}}
+.top{display:flex;align-items:baseline;gap:6px;padding:4px 10px 2px;white-space:nowrap}
+.top b{font-size:28px;line-height:1}.top i{font-style:normal;font-size:20px;line-height:1}
+.top span{margin-left:auto;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.red{color:#ad2339}
+.art{flex:1;min-height:70px;position:relative;background:var(--mon)}
+.W .art{background:var(--wep)}.P .art{background:#e7a7a6}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+.acts{display:flex;gap:6px;padding:6px}
+.acts button{flex:1;padding:0 4px;color:var(--bone);background:var(--ink);font-size:16px}
+.acts button.best{background:#0f5a55}
+.acts button.dead{background:#ad2339}
+.gone{border:2px dashed #7a3443;border-radius:12px;min-height:172px;display:grid;place-items:center;color:#c98d8d}
+@media(min-width:640px){#room{grid-template-columns:repeat(4,minmax(0,1fr));flex:none;height:340px}}
+</style>
+<main>
+<div class="hud"><div id="hp"></div><div class="bar" role="img" id="bar"><div id="fill"></div></div><div id="left"></div></div>
+<p id="who"></p><p id="say" aria-live="polite"></p>
+<div id="room"></div>
+</main>
+<style>
+footer{padding-top:14px;padding-bottom:14px;display:flex;gap:12px;align-items:center}
+#gear{flex:1;display:flex;align-items:center;gap:12px;min-height:72px}
+.pile{display:flex;flex:none;max-width:52%}
+.mini{flex:0 0 44px;height:62px;border-radius:6px;background:var(--bone);color:var(--ink);font-weight:700;font-size:19px;line-height:1;padding:6px 5px;box-shadow:-2px 0 0 var(--deep)}
+.mini+.mini{margin-left:-20px}
+.pile .mini:last-child{margin-right:0}
+#gear p{margin:0;line-height:1.2}#gear small{display:block;color:var(--dim);font-size:15px}
+#avoid{background:var(--go);color:#08302c;min-height:54px;flex:none}
+#avoid:disabled{background:var(--deep);color:var(--dim);opacity:1}
+dialog{background:var(--bone);color:var(--ink);border:0;border-radius:14px;width:min(560px,calc(100vw - 24px));max-height:88vh;padding:18px;overflow:auto}
+dialog::backdrop{background:#1b040bcc}
+dialog h2{font-size:32px}dialog h3{margin:18px 0 6px;font-size:19px;line-height:1.1}
+dialog p{margin:6px 0}dialog ul{margin:6px 0;padding-left:20px}
+dialog button{background:var(--ink);color:var(--bone)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.row>*{flex:1 1 auto}
+dialog input,dialog select{background:#fff;color:var(--ink);border:2px solid var(--ink);padding:0 10px;width:100%}
+#sheetT+h3{margin-top:8px}
+.seg{display:flex;gap:6px}.seg button{flex:1;background:#dccdb2;color:var(--ink)}
+.seg button[aria-pressed=true]{background:#0f5a55;color:var(--bone)}
+#classes{display:grid;gap:6px;margin-top:8px}#classes[hidden]{display:none}
+#classes button{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:center;text-align:left;padding:6px 10px 6px 6px;background:#e4d6bc;color:var(--ink);font-weight:400;line-height:1.2}
+#classes button b{display:block;font-size:19px}
+#classes button[aria-pressed=true]{background:#0f5a55;color:var(--bone)}
+#classes svg{width:52px;height:46px;background:var(--wep);border-radius:6px}
+.score{font:700 64px/1 Grenze,serif;margin:8px 0}
+.track{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
+.track span{min-width:30px;text-align:center;padding:3px 4px;border-radius:5px;background:var(--ink);color:var(--bone);font-weight:600}
+.track .x{background:none;color:#8b6d68;text-decoration:line-through}
+#hist{list-style:none;padding:0}#hist li{display:flex;align-items:center;gap:12px;padding:4px 0;border-bottom:1px solid #cdbda5}
+#hist span{flex:1}#hist button{min-width:104px}
+</style>
+<footer><div id="gear"></div><button id="avoid">Avoid room</button></footer>
+
+<dialog id="end" aria-labelledby="endT"><h2 id="endT"></h2><div class="score" id="endS"></div><p id="endP"></p>
+<div class="row"><button id="again">New dungeon</button><button id="replay">Replay this deal</button><button id="endUndo">Undo last move</button><button id="endMenu">Menu and classes</button></div></dialog>
+
+<dialog id="sheet" aria-labelledby="sheetT"><h2 id="sheetT">Menu</h2>
+<h3 id="modeT">Play as</h3>
+<div class="seg" role="group" aria-labelledby="modeT"><button id="mClassic">Classic</button><button id="mClasses">Classes</button></div>
+<div id="classes"></div><p id="modeTip"></p>
+<div class="row"><button id="fresh">New dungeon</button><button id="retry">Restart this deal</button><button id="close">Back to game</button></div>
+<h3>Cards left, this room included</h3><div id="track"></div>
+<h3>Classic rules</h3>
+<ul>
+<li>Each room has four cards. Resolve three; the fourth waits in the next room.</li>
+<li>Avoid a room to send all four to the bottom of the deck, but never two rooms running, and not once you've started it.</li>
+<li>Spades and clubs are monsters. Fists take full damage; a weapon subtracts its value.</li>
+<li>Diamonds are weapons. Taking one discards the old one.</li>
+<li>After its first kill, a weapon is limited by the last monster it killed.</li>
+<li>Hearts heal up to 20. Only the first potion in a room works.</li>
+<li>Survive and you score your health. End at 20 on a potion and its value is added. Die and you lose the value of every monster left in the deck.</li>
+</ul>
+<h3><label for="wear">A used weapon can hit monsters that are</label></h3>
+<select id="wear"><option value="eq">the same value or lower than its last kill (official)</option><option value="lt">strictly lower than its last kill (harder)</option></select>
+<h3><label for="code">Deal code</label></h3>
+<p>The same code always gives the same deck.</p>
+<div class="row"><input id="code" maxlength="8" autocomplete="off" spellcheck="false"><button id="deal">Play this code</button></div>
+<h3>Past dungeons</h3><p id="stats"></p><p id="histTip">Tap a deal code to replay that deck as the mode chosen above. This ends your current game.</p><ul id="hist"></ul>
+<p><small>Keys: 1 to 4 play a card, Shift plus 1 to 4 fights with fists, A avoids, U undoes.</small></p>
+<p><small>Scoundrel was designed by Zach Gage and Kurt Bieg. This is an unofficial fan version.</small></p>
+</dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const R={11:'J',12:'Q',13:'K',14:'A'}, SU={S:'♠',C:'♣',D:'♦',H:'♥'};
+const val=c=>+c.slice(1), rank=c=>R[val(c)]||val(c), kind=c=>c[0]==='D'?'W':c[0]==='H'?'P':'M';
+const face=c=>rank(c)+SU[c[0]];
+const FULL=[];
+for(const s of 'SC')for(let v=2;v<15;v++)FULL.push(s+v);
+for(const s of 'DH')for(let v=2;v<11;v++)FULL.push(s+v);
+
+/* ---------- art ---------- */
+const eye=(x,y,r=4)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff3c9"/><circle cx="${x}" cy="${y}" r="${r/2}" fill="#26070f"/>`;
+const floor='<ellipse cx="50" cy="73" rx="32" ry="5" fill="#0004"/>';
+const ART={
+Slime:floor+'<path d="M20 72C18 44 32 26 50 26s34 18 30 46z" fill="#7cc0b4"/><path d="M58 28c18 6 25 22 22 44H64c8-14 6-32-6-44z" fill="#4d978f"/><path d="M31 46q4-10 13-12" stroke="#d5f3ea" stroke-width="4" fill="none" stroke-linecap="round"/>'+eye(43,50,6)+eye(60,50,6)+'<path d="M44 62q8 6 15 0" stroke="#1d4a47" stroke-width="3" fill="none" stroke-linecap="round"/>',
+'Cave bat':'<path d="M50 34C40 16 22 14 6 24c8 4 10 12 10 22 8-4 14-2 18 6 4-4 10-4 16 4 6-8 12-8 16-4 4-8 10-10 18-6 0-10 2-18 10-22-16-10-34-8-44 10z" fill="#2b0c1c"/><path d="M39 34l1-16 8 9h6l7-9 1 16c2 20-4 32-12 32s-13-12-11-32z" fill="#8c5a86"/><path d="M54 27l7-9 1 16c2 20-4 32-12 32 8-10 9-24 4-39z" fill="#69406a"/>'+eye(45,38)+eye(57,38)+'<path d="M45 48h12l-3 6-3-4-3 4z" fill="#fff"/>',
+Skeleton:floor+'<path d="M50 10c-18 0-27 12-26 26 0 8 4 11 8 14v10h36V50c4-3 8-6 8-14 1-14-8-26-26-26z" fill="#efe3c8"/><path d="M56 10c14 2 21 13 20 26 0 8-4 11-8 14v10h-9c6-14 8-36-3-50z" fill="#c9b594"/><ellipse cx="40" cy="37" rx="7" ry="8" fill="#26070f"/><ellipse cx="61" cy="37" rx="7" ry="8" fill="#26070f"/><circle cx="41" cy="38" r="2.5" fill="#ff8a6b"/><circle cx="60" cy="38" r="2.5" fill="#ff8a6b"/><path d="M50 44l-3 7h7z" fill="#26070f"/><path d="M36 64h29v5q-14 8-29 0z" fill="#d9c7a6"/><path d="M41 55v14M46 55v15M51 55v15M56 55v15M61 55v13" stroke="#26070f" stroke-width="2"/>',
+Ghoul:floor+'<path d="M28 74c-4-22-2-60 22-62 26 2 28 40 24 62l-8-6-8 7-8-7-8 7-7-7z" fill="#b9c4c9"/><path d="M50 12c26 2 28 40 24 62l-8-6-5 5c5-22 3-50-11-61z" fill="#8896a1"/><path d="M28 48L10 38l4 10-8 1 10 8 14 1zM73 48l17-10-4 10 8 1-10 8-12 1z" fill="#9daab2"/><path d="M36 30l11 5-9 5zM65 30l-11 5 9 5z" fill="#26070f"/><circle cx="41" cy="35" r="2" fill="#ff8a6b"/><circle cx="60" cy="35" r="2" fill="#ff8a6b"/><path d="M39 46q12-5 23 0-1 16-11 16T39 46z" fill="#26070f"/><path d="M42 46l3 6 3-7M53 45l3 7 3-6" fill="#fff"/>',
+'Spider queen':floor+'<path d="M36 46L16 28 6 44M36 52L14 46 6 62M37 57L20 62l-6 12M64 46l20-18 10 16M64 52l22-6 8 16M63 57l17 5 6 12" stroke="#1d0610" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="50" cy="34" rx="22" ry="20" fill="#3a0d24"/><path d="M50 18l7 10-7 8-7-8z" fill="#e4495e"/><circle cx="50" cy="56" r="15" fill="#57183a"/><path d="M41 45l-3-10 7 5 5-7 5 7 7-5-3 10z" fill="#e8b84a"/>'+eye(44,55,4)+eye(56,55,4)+eye(50,61,2.6)+'<path d="M45 67l2 8 3-6 3 6 2-8z" fill="#fff3c9"/>',
+'Horned king':floor+'<path d="M30 34C14 34 8 22 12 8c5 10 12 13 24 14zM70 34c16 0 22-12 18-26-5 10-12 13-24 14z" fill="#e9d9b6"/><path d="M27 34c0-14 10-20 23-20s23 6 23 20c0 22-8 40-23 40S27 56 27 34z" fill="#c23a35"/><path d="M54 14c12 1 19 7 19 20 0 22-8 40-23 40 12-12 14-40 4-60z" fill="#8f2230"/><path d="M33 20l-3-14 11 7 9-10 9 10 11-7-3 14z" fill="#e8b84a"/><path d="M33 33l13 6M67 33l-13 6" stroke="#26070f" stroke-width="4" stroke-linecap="round"/>'+eye(41,42)+eye(59,42)+'<path d="M38 54h24l-4 8H42z" fill="#26070f"/><path d="M40 62l2-12 4 9zM60 62l-2-12-4 9z" fill="#fff3c9"/>',
+Dragon:'<path d="M4 80C2 48 20 36 34 34L22 12l20 12L46 4l12 20c18 4 24 12 36 28l-6 10-22 2c-8 0-12 4-14 16z" fill="#d9543a"/><path d="M4 80c0-24 16-34 32-34 12 0 20 8 30 18-8 0-12 4-14 16z" fill="#97262e"/><path d="M58 24l-4 8 14 2z" fill="#f0a04b"/><circle cx="62" cy="38" r="6" fill="#ffe07a"/><path d="M62 32v12" stroke="#26070f" stroke-width="3"/><path d="M66 64l4-8 3 7 4-8 3 7 4-8 4 8z" fill="#fff3c9"/><circle cx="87" cy="50" r="2" fill="#26070f"/><path d="M14 62q8-6 14 0M22 72q8-6 14 0M32 58q8-5 13 1" stroke="#d9543a" stroke-width="3" fill="none"/>',
+Dagger:'<g transform="rotate(40 50 40)"><path d="M50 4l7 14v28H43V18z" fill="#e6edf0"/><path d="M50 4l7 14v28h-7z" fill="#a9bcc7"/><rect x="34" y="46" width="32" height="6" rx="3" fill="#e8b84a"/><rect x="46" y="52" width="8" height="16" fill="#6b3526"/><circle cx="50" cy="71" r="5" fill="#e8b84a"/></g>',
+Sword:'<g transform="rotate(48 50 40)"><path d="M50-10l8 12v50H42V2z" fill="#eef4f5"/><path d="M50-10l8 12v50h-8z" fill="#a9bcc7"/><path d="M30 50q20 8 40 0v7q-20 7-40 0z" fill="#e8b84a"/><rect x="46" y="58" width="8" height="18" fill="#7a2338"/><circle cx="50" cy="80" r="6" fill="#e8b84a"/><circle cx="50" cy="80" r="2.5" fill="#c4495c"/></g>',
+'War axe':'<g transform="rotate(28 50 40)"><rect x="46" y="-2" width="8" height="86" rx="3" fill="#7a4630"/><rect x="50" y="-2" width="4" height="86" fill="#54291f"/><path d="M46 10C32 12 24 4 20 0c-6 18-6 32 0 46 6-6 14-12 26-12z" fill="#e6edf0"/><path d="M54 10c14 2 22-6 26-10 6 18 6 32 0 46-6-6-14-12-26-12z" fill="#a9bcc7"/><rect x="43" y="14" width="14" height="16" rx="2" fill="#e8b84a"/></g>'
+};
+const potion=v=>{const y=70-v*3.6;return `<ellipse cx="50" cy="75" rx="24" ry="4" fill="#0003"/><clipPath id="f${v}"><path d="M43 14h14v14c14 5 20 14 20 25 0 14-11 21-27 21S23 67 23 53c0-11 6-20 20-25z"/></clipPath><g clip-path="url(#f${v})"><path d="M0 0h100v80H0z" fill="#fff6ea"/><path d="M0 ${y}q25-5 50 0t50 0v60H0z" fill="#c22f48"/><path d="M62 ${y}q19 4 38 0v60H54q16-14 8-60z" fill="#8f1c36"/></g><circle cx="42" cy="62" r="3" fill="#f28a94"/><circle cx="54" cy="66" r="2" fill="#f28a94"/><path d="M32 46q2-8 9-11" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="40" y="10" width="20" height="6" rx="2" fill="#a98d85"/><rect x="44" y="3" width="12" height="9" rx="2" fill="#7a4630"/>`};
+const name=c=>{const v=val(c),k=kind(c);if(k==='P')return v<5?'Vial':v<8?'Potion':'Elixir';
+ if(k==='W')return v<5?'Dagger':v<8?'Sword':'War axe';
+ return v<5?'Slime':v<8?'Cave bat':v<11?'Skeleton':v===11?'Ghoul':v===12?'Spider queen':v===13?'Horned king':'Dragon'};
+const art=c=>`<svg viewBox="0 0 100 80" aria-hidden="true">${kind(c)==='P'?potion(val(c)):ART[name(c)]}</svg>`;
+
+/* ---------- classes: '' is classic ---------- */
+const SHIELD='<path d="M50 6l30 9c2 30-8 48-30 60C28 63 18 45 20 15z" fill="#e6edf0"/><path d="M50 6l30 9c2 30-8 48-30 60z" fill="#a9bcc7"/><path d="M45 20h10v13h13v10H55v18H45V43H32V33h13z" fill="#c4495c"/>';
+const ANVIL='<path d="M8 34h22v-6h58v14c-14 0-22 6-24 14l10 14H30l8-14c0-10-24-6-30-22z" fill="#a9bcc7"/><path d="M30 28h58v6H30z" fill="#eef4f5"/><path d="M36 4h26v12H36z" fill="#e8b84a"/><path d="M62 7h26v6H62z" fill="#7a4630"/>';
+const CLS={
+ Knight:{art:SHIELD,perk:'The first monster you fight in each room deals 2 less damage.',now:()=>G.fought?'shield used this room':'shield ready, first monster deals 2 less'},
+ Barbarian:{art:ART['War axe'],perk:'Monsters deal 4 less damage when you fight with fists.',now:()=>'fists take 4 less damage'},
+ Rogue:{art:ART.Dagger,perk:"A fresh weapon's first kill deals you half damage, rounded up.",now:()=>G.weapon&&!G.slain.length?'fresh weapon, next kill takes half damage':'a fresh weapon takes half damage on its first kill'},
+ Cleric:{art:potion(7),perk:'Every potion in a room works. After you drink one, monsters deal 5 less damage for the rest of that room.',now:()=>G.drank?'blessed, monsters deal 5 less this room':'drink first for 5 less damage this room'},
+ Blacksmith:{art:ANVIL,perk:'A used weapon can hit monsters up to 2 higher than normal.',now:()=>'used weapons reach 2 higher'}
+};
+
+/* ---------- game ---------- */
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let G,past=[],hist=load('scoundrel.hist',[]),wear=load('scoundrel.wear','eq'),shown=[],pick=load('scoundrel.pick',{on:false,cls:'Knight'});
+if(!CLS[pick.cls])pick={on:false,cls:'Knight'};
+const chosen=()=>pick.on?pick.cls:'';
+const newCode=()=>Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');
+function shuffle(code){
+ let h=2166136261;for(const ch of code)h=Math.imul(h^ch.charCodeAt(0),16777619);
+ const rnd=()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ const d=[...FULL];for(let i=d.length-1;i>0;i--){const j=rnd()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
+function deal(g){for(let i=0;i<4;i++)if(!g.room[i]&&g.deck.length)g.room[i]=g.deck.shift();g.done=0;g.drank=false;g.fought=false}
+function start(code=newCode()){
+ G={code,cls:chosen(),deck:shuffle(code),room:[null,null,null,null],hp:20,weapon:null,slain:[],done:0,drank:false,fought:false,fled:false,rooms:1,undos:0,over:null,say:'You enter the dungeon. Resolve three of these four cards.'};
+ deal(G);past=[];shown=[];draw()}
+/* highest monster the equipped weapon can still hit */
+const cap=()=>G.slain.length?Math.min(14,val(G.slain.at(-1))-(wear==='lt'?1:0)+(G.cls==='Blacksmith'?2:0)):14;
+const canHit=c=>!!G.weapon&&val(c)<=cap();
+/* damage taken from monster c, fighting with the weapon (w) or with fists */
+function dmg(c,w){
+ let d=val(c)-(w?val(G.weapon):0);
+ if(!w&&G.cls==='Barbarian')d-=4;
+ if(w&&G.cls==='Rogue'&&!G.slain.length)d=Math.ceil(d/2);
+ if(G.cls==='Knight'&&!G.fought)d-=2;
+ if(G.cls==='Cleric'&&G.drank)d-=5;
+ return Math.max(0,d)}
+const potionWorks=()=>!G.drank||G.cls==='Cleric';
+const canFlee=()=>!G.over&&!G.done&&!G.fled&&G.room.every(Boolean)&&G.deck.length>0;
+const snap=()=>past.push(JSON.stringify(G));
+function finish(won,last,drank){
+ let s;if(won)s=G.hp===20&&kind(last)==='P'&&drank?20+val(last):G.hp;
+ else s=-G.deck.filter(c=>kind(c)==='M').reduce((a,c)=>a+val(c),0);
+ G.over={won,score:s,by:last};
+ hist.unshift({code:G.code,cls:G.cls||'',won,score:s,rooms:G.rooms,undos:G.undos});hist=hist.slice(0,2000);save('scoundrel.hist',hist)}
+function play(i,fists){
+ const c=G.room[i];if(!c||G.over)return;
+ snap();const v=val(c),k=kind(c),n=name(c).toLowerCase();let drank=false;
+ G.room[i]=null;G.done++;
+ if(k==='W'){G.weapon=c;G.slain=[];G.say=`You equip the ${n} (${face(c)}).`}
+ else if(k==='P'){
+  if(!potionWorks())G.say=`Second potion this room: the ${n} has no effect.`;
+  else{const h=Math.min(20-G.hp,v);G.hp+=h;G.drank=drank=true;G.say=h?`The ${n} heals ${h}.`:`The ${n} does nothing. You're already at full health.`}
+ }else{
+  const w=!fists&&canHit(c),d=dmg(c,w);G.fought=true;G.hp=Math.max(0,G.hp-d);
+  if(w)G.slain.push(c);
+  G.say=`You kill the ${n} with ${w?'your '+name(G.weapon).toLowerCase():'your fists'}, taking ${d||'no'} damage.`}
+ if(!G.hp)finish(false,c);
+ else if(!G.deck.length&&!G.room.some(Boolean))finish(true,c,drank);
+ else if(G.done===3||!G.room.some(Boolean)){G.fled=false;G.rooms++;deal(G);G.say+=' On to the next room.'}
+ draw()}
+function flee(){if(!canFlee())return;snap();G.deck.push(...G.room);G.room=[null,null,null,null];deal(G);G.fled=true;G.rooms++;shown=[];
+ G.say="You slip past. You can't avoid this next room.";draw()}
+function undo(){if(!past.length)return;if(G.over){hist.shift();save('scoundrel.hist',hist)}
+ const u=G.undos+1;G=JSON.parse(past.pop());G.undos=u;draw()}
+
+/* ---------- view ---------- */
+function acts(c,i){const k=kind(c),v=val(c),b=(t,f,cl,lab)=>`<button data-i="${i}" data-f="${f}" class="${cl}" aria-label="${lab}, ${name(c)} ${face(c)}">${t}</button>`;
+ if(k==='W')return b('Equip',0,'','Equip');
+ if(k==='P')return !potionWorks()?b('Discard',0,'','Discard'):b('Drink +'+Math.min(v,20-G.hp),0,'best','Drink');
+ const h=d=>d>=G.hp?'dead':'',w=canHit(c),d=w&&dmg(c,true),f=dmg(c,false);
+ return (w?b('Weapon '+(d?'−'+d:'0'),0,h(d)||'best','Fight with weapon, damage '+d):'')+b((w?'Fists ':'Fight with fists ')+(f?'−'+f:'0'),1,h(f),'Fight with fists, damage '+f)}
+function draw(){
+ $('hp').textContent=G.hp;$('fill').style.width=G.hp*5+'%';$('bar').setAttribute('aria-label',`Health ${G.hp} of 20`);
+ $('left').textContent=`${G.deck.length} in deck`;$('say').textContent=G.say;$('who').hidden=!G.cls;$('who').textContent=G.cls?`${G.cls}: ${CLS[G.cls].now()}`:'';
+ $('room').innerHTML=G.room.map((c,i)=>c?`<div class="card ${kind(c)}${shown[i]===c?'':' new'}" style="animation-delay:${i*50}ms"><div class="top ${/[DH]/.test(c)?'red':''}"><b>${rank(c)}</b><i>${SU[c[0]]}</i><span>${name(c)}</span></div><div class="art">${art(c)}</div><div class="acts">${G.over?'':acts(c,i)}</div></div>`:'<div class="gone">Cleared</div>').join('');
+ shown=[...G.room];
+ const m=c=>`<div class="mini ${/[DH]/.test(c)?'red':''}">${rank(c)}<br>${SU[c[0]]}</div>`,lim=cap();
+ $('gear').innerHTML=G.weapon?`<div class="pile">${m(G.weapon)}${G.slain.slice(-3).map(m).join('')}</div><p>${name(G.weapon)} ${val(G.weapon)}<small>${!G.slain.length?'Fresh: hits anything':lim<2?'Worn out':`Hits ${R[lim]||lim} or lower`}</small></p>`:'<p>Bare fists<small>Diamonds are weapons</small></p>';
+ $('avoid').disabled=!canFlee();$('undo').disabled=!past.length;
+ save('scoundrel.game',{G,past:past.slice(-60)});
+ if(G.over){const o=G.over;$('again').textContent=`New ${chosen()||'Classic'} dungeon`;$('endT').textContent=o.won?'You cleared the dungeon':'You died in the dungeon';$('endS').textContent=o.score<0?'−'+-o.score:o.score;
+  $('endP').textContent=(o.won?(o.score>20?'Full health, plus your last potion.':'Your score is your remaining health.'):`Killed by the ${name(o.by).toLowerCase()} (${face(o.by)}) in room ${G.rooms}. Your score is minus the value of every monster left in the deck.`)+(G.undos?` Undos used: ${G.undos}.`:'')+` Deal code: ${G.code}.`;
+  if(!$('end').open)$('end').showModal()}else if($('end').open)$('end').close()}
+function drawPick(){
+ $('mClassic').setAttribute('aria-pressed',!pick.on);$('mClasses').setAttribute('aria-pressed',pick.on);
+ $('classes').hidden=!pick.on;
+ $('classes').innerHTML=Object.entries(CLS).map(([n,c])=>`<button data-c="${n}" aria-pressed="${n===pick.cls}"><svg viewBox="0 0 100 80" aria-hidden="true">${c.art}</svg><span><b>${n}</b>${c.perk}</span></button>`).join('');
+ $('modeTip').textContent=chosen()===(G.cls||'')?(pick.on?'':'The standard rules, with no perks.'):`Your current game stays ${G.cls||'Classic'}. This applies when you start a dungeon.`;
+ $('fresh').textContent=`New ${chosen()||'Classic'} dungeon`;save('scoundrel.pick',pick)}
+function openMenu(){
+ if($('end').open)$('end').close();drawPick();
+ const live=new Set([...G.deck,...G.room]);
+ $('track').innerHTML=[...'SCDH'].map(s=>`<div class="track">${FULL.filter(c=>c[0]===s).map(c=>`<span class="${live.has(c)?'':'x'}">${rank(c)}${SU[s]}</span>`).join('')}</div>`).join('');
+ $('code').value=G.code;$('wear').value=wear;
+ $('stats').innerHTML=['',...Object.keys(CLS)].map(k=>{const a=hist.filter(h=>(h.cls||'')===k);return a.length?`${k||'Classic'}: cleared ${a.filter(h=>h.won).length} of ${a.length}, best score ${Math.max(...a.map(h=>+h.score))}`:''}).filter(Boolean).join('<br>')||'Finished games will be listed here, on this device only.';$('histTip').hidden=!hist.length;
+ $('hist').innerHTML=hist.slice(0,50).map(h=>`<li><span>${CLS[h.cls]?h.cls:'Classic'}: ${h.won?'cleared':'died'}, room ${+h.rooms}${h.undos?`, ${+h.undos} undo${h.undos>1?'s':''}`:''}</span><b>${+h.score}</b><button data-code="${h.code}" aria-label="Replay deal ${h.code}">${h.code}</button></li>`).join('');
+ $('sheet').showModal();$('sheet').scrollTop=0}
+const go=code=>{$('sheet').close();if($('end').open)$('end').close();start(code)};
+$('room').onclick=e=>{const b=e.target.closest('button');if(b)play(+b.dataset.i,b.dataset.f==='1')};
+$('avoid').onclick=flee;$('undo').onclick=$('endUndo').onclick=undo;$('menu').onclick=$('endMenu').onclick=openMenu;$('close').onclick=()=>$('sheet').close();
+$('sheet').onclose=()=>{if(G.over)draw()};
+$('mClassic').onclick=()=>{pick.on=false;drawPick()};$('mClasses').onclick=()=>{pick.on=true;drawPick()};
+$('classes').onclick=e=>{const b=e.target.closest('button');if(b){pick.cls=b.dataset.c;drawPick()}};
+$('again').onclick=$('fresh').onclick=()=>go();$('replay').onclick=$('retry').onclick=()=>go(G.code);
+$('deal').onclick=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c)go(c)};
+$('hist').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.code)};
+$('wear').onchange=e=>{wear=e.target.value;save('scoundrel.wear',wear);draw()};
+$('end').oncancel=e=>e.preventDefault();
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return;
+ const d=/^Digit([1-4])$/.exec(e.code);if(d)play(d[1]-1,e.shiftKey);else if(e.key.toLowerCase()==='a')flee();else if(e.key.toLowerCase()==='u')undo()});
+const hot=window.claude?.hot;
+const boot=d=>{const s=d?.G?d:load('scoundrel.game',null);if(s?.G?.room){G=s.G;past=s.past||[];draw()}else start()};
+hot?.snapshot?.(()=>({G,past:past.slice(-60)}));
+if(hot?.ready)hot.ready(boot);else boot(hot?.data);
+}
+</script>
+</body>
+</html>
